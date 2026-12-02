@@ -118,7 +118,13 @@ Content-Type: application/json
 {}
 ```
 
-A successful observed response has HTTP 200 with an empty body. The command requests a physical compartment to open and should be treated as a physical action.
+A successful response has HTTP 200 with an empty body. The command requests a physical compartment to open and should be treated as a physical action.
+
+Verified against a real installation:
+
+- The body is an empty JSON object. The `delivery` object in `/api/user/homepage` contains no delivery or lockbox ID (only `has_delivery`, `fix_lockbox` and a PIN field); the backend selects the compartment from the account's current delivery.
+- The compartment opens via the cloud even when `bt_reachability` is `false`; no Bluetooth connection from the client is needed.
+- `has_delivery` stays `true` right after opening. It is expected to change only once the parcel has been removed.
 
 ## Refresh OAuth token
 

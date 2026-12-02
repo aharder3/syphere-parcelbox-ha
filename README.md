@@ -4,12 +4,30 @@
 
 # Syphere Parcelbox for Home Assistant
 
-**Release: v0.2.2 — PIN Sensors**
+**Release: v0.2.3 — Verified Delivery Open**
 
 Unofficial Home Assistant custom integration for the Syphere Parcelbox cloud service.
 
 > [!IMPORTANT]
 > This project is community-developed and is **not affiliated with, endorsed by, or supported by Synomics/Syphere**. It uses an undocumented API observed from legitimate use of the official app. The API can change without notice.
+
+## What v0.2.3 changes
+
+- **Open delivery compartment verified** against a real Syphere installation: `POST /api/delivery/open` with an empty JSON body opens the compartment via the cloud, also when `bt_reachability` is `false`.
+- The open and cancel actions no longer report an error if the backend answers a successful request with a non-JSON body.
+- Example automation for an actionable push notification that opens the compartment (see below).
+- Delivery PIN field confirmed live: during an active delivery, `/api/user/homepage` returns `delivery.delivery_pin`.
+- New [troubleshooting](#troubleshooting-the-compartment-does-not-open) section for the open action.
+
+### Background of the fix
+
+A report that the compartment "does not open" turned out **not** to be an API problem:
+
+1. Home Assistant never received the open command: no `button.press` and no `mobile_app_notification_action` event was recorded, and the open button state was still `unknown` (never pressed).
+2. Cause: two automations sent a parcel notification with the **same** notification `tag`. One included the "open" action, the other did not, so the notification without the action could replace the actionable one.
+3. Sending the integration's exact request (`POST /api/delivery/open`, body `{}`) directly returned HTTP 200 with an empty body, and the compartment opened.
+
+The integration itself was hardened anyway: a successful open/cancel no longer fails if the backend returns an unexpected non-JSON body.
 
 ## What v0.2.2 adds
 
@@ -19,7 +37,7 @@ Unofficial Home Assistant custom integration for the Syphere Parcelbox cloud ser
 - API field-name discovery (only field names, never unknown values).
 - PIN values are redacted from downloadable integration diagnostics.
 
-**Note:** API availability of PIN values has not been verified against a live Syphere account. Missing PINs show as `unknown`; no PIN is generated locally. PIN entities can enter Home Assistant history unless excluded from Recorder.
+**Note:** `delivery.delivery_pin` has been confirmed against a live Syphere account (v0.2.3). Return and personal PIN fields are not yet verified. Missing PINs show as `unknown`; no PIN is generated locally. PIN entities can enter Home Assistant history unless excluded from Recorder.
 
 ## What v0.2.1 fixes
 
@@ -130,13 +148,72 @@ The integration does **not** store backend lockbox IDs. On every reservation it:
 
 This avoids stale or installation-specific compartment IDs.
 
+## Example: open the compartment from a push notification
+
+The open button is only available while `binary_sensor.*_delivery_present` is `on`. A minimal automation with an actionable notification (Home Assistant Companion App) looks like this:
+
+```yaml
+alias: Parcelbox – delivery and open
+mode: queued
+triggers:
+  - trigger: state
+    entity_id: binary_sensor.syphere_parcelbox_delivery_present
+    to: "on"
+    for: "00:00:05"
+    id: delivered
+  - trigger: event
+    event_type: mobile_app_notification_action
+    event_data:
+      action: PARCELBOX_OPEN_DELIVERY
+    id: open
+actions:
+  - choose:
+      - conditions:
+          - condition: trigger
+            id: delivered
+        sequence:
+          - action: notify.mobile_app_your_phone
+            data:
+              title: "📦 New delivery"
+              message: "A parcel is waiting in the parcelbox."
+              data:
+                tag: parcelbox
+                actions:
+                  - action: PARCELBOX_OPEN_DELIVERY
+                    title: "🔓 Open compartment"
+                    authenticationRequired: true
+      - conditions:
+          - condition: trigger
+            id: open
+          - condition: state
+            entity_id: binary_sensor.syphere_parcelbox_delivery_present
+            state: "on"
+        sequence:
+          - action: button.press
+            target:
+              entity_id: button.syphere_parcelbox_open_delivery_compartment
+```
+
+Entity IDs depend on your language; check them under **Settings → Devices & services**.
+
+> [!TIP]
+> Notifications with the same `tag` replace each other. If a second automation sends a parcel notification **without** the action using the same tag, it can silently replace the actionable one, and the open button disappears from the notification. Use only one automation per tag.
+
+## Troubleshooting: the compartment does not open
+
+1. **Is the button available?** `button.*_open_delivery_compartment` is only available while `binary_sensor.*_delivery_present` is `on`. Without an active delivery there is nothing to open.
+2. **Was it actually pressed?** A button entity's state is the timestamp of its last press. Home Assistant sets it *before* calling the API, so `unknown` means the press never reached Home Assistant (e.g. a notification action was not delivered or the wrong notification was tapped).
+3. **Notification actions:** check **Developer tools → Events** and listen for `mobile_app_notification_action` while tapping the action. If nothing arrives, check for other automations that send a notification with the same `tag` but without the action; they silently replace the actionable notification.
+4. **API errors:** if the press reached Home Assistant but failed, the error is shown in the UI and logged as `Syphere API returned HTTP …`. HTTP 502 errors seen during polling come from the Syphere backend and are usually temporary.
+5. **Bluetooth is not required:** opening works via the cloud even if `binary_sensor.*_bluetooth_reachable` is `off`.
+
 ## Known API calls
 
 See [API notes](docs/API.md). Examples use synthetic IDs only.
 
 ## Status
 
-Experimental release **v0.2.2 — PIN Sensors**. The initial password login, token refresh, status, reservation, cancellation and delivery-open request shapes are based on observed traffic from the official Syphere Parcelbox app.
+Experimental release **v0.2.3 — Verified Delivery Open**. The initial password login, token refresh, status, reservation, cancellation and delivery-open request shapes are based on observed traffic from the official Syphere Parcelbox app. Opening the delivery compartment has been verified end-to-end against a real installation.
 
 ## License
 

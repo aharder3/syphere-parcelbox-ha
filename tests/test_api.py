@@ -293,3 +293,42 @@ async def test_pin_fallback_fields_when_returned_by_api():
     status = await make_client(session).async_get_status()
     assert status["delivery"]["delivery_pin"] == "000777"
     assert status["deposition"]["return_pin"] == "98765"
+
+
+class TextResponse(FakeResponse):
+    """A 2xx response whose body is plain text instead of JSON."""
+
+    def __init__(self, status: int, body: str) -> None:
+        super().__init__(status, None)
+        self.body = body
+        self.content_length = len(body)
+
+    async def text(self) -> str:
+        return self.body
+
+    async def json(self, content_type=None):
+        raise ValueError("not json")
+
+
+@pytest.mark.asyncio
+async def test_open_delivery_sends_empty_body_and_accepts_empty_response():
+    session = FakeSession([FakeResponse(200, None)])
+    await make_client(session).async_open_delivery()
+    call = session.calls[0]
+    assert call["method"] == "POST"
+    assert call["url"].endswith("/api/delivery/open")
+    assert call["json"] == {}
+    assert call["headers"]["Content-Type"] == "application/json"
+
+
+@pytest.mark.asyncio
+async def test_open_delivery_does_not_fail_on_non_json_success_body():
+    session = FakeSession([TextResponse(200, "OK")])
+    await make_client(session).async_open_delivery()
+
+
+@pytest.mark.asyncio
+async def test_open_delivery_still_raises_on_http_error():
+    session = FakeSession([FakeResponse(400, {"error": "no delivery"})])
+    with pytest.raises(api_module.SyphereApiError):
+        await make_client(session).async_open_delivery()

@@ -223,6 +223,7 @@ class SyphereApiClient:
         *,
         payload: dict[str, Any] | None = None,
         retry_auth: bool = True,
+        expect_json: bool = True,
     ) -> Any:
         headers = {
             "Accept": "application/json",
@@ -242,7 +243,11 @@ class SyphereApiClient:
                 if response.status == 401 and retry_auth:
                     await self.async_refresh_token()
                     return await self._request(
-                        method, path, payload=payload, retry_auth=False
+                        method,
+                        path,
+                        payload=payload,
+                        retry_auth=False,
+                        expect_json=expect_json,
                     )
 
                 if response.status in (401, 403):
@@ -254,6 +259,11 @@ class SyphereApiClient:
                         f"Syphere API returned HTTP {response.status} for {path}"
                     )
 
+                if not expect_json:
+                    # Action endpoints answer with an empty body. Any 2xx
+                    # status means the command was accepted; do not fail on
+                    # an unexpected non-JSON body after a physical action.
+                    return None
                 return await _read_json_response(response, context=path)
         except SyphereApiError:
             raise
@@ -415,8 +425,17 @@ class SyphereApiClient:
             "POST",
             "/api/deposition/cancel",
             payload={"deposition_id": deposition_id},
+            expect_json=False,
         )
 
     async def async_open_delivery(self) -> None:
-        """Request opening of the compartment holding the current delivery."""
-        await self._request("POST", "/api/delivery/open", payload={})
+        """Request opening of the compartment holding the current delivery.
+
+        Verified against a real installation: the backend selects the
+        compartment from the account's current delivery, so the body is an
+        empty JSON object and no delivery or lockbox ID is required. The
+        command works via the cloud even when ``bt_reachability`` is false.
+        """
+        await self._request(
+            "POST", "/api/delivery/open", payload={}, expect_json=False
+        )
