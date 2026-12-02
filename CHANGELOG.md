@@ -1,5 +1,12 @@
 # Changelog
 
+## v0.2.3 — Verified Delivery Open
+
+- Verify `POST /api/delivery/open` (empty JSON body) end-to-end against a real installation; it works via the cloud without Bluetooth.
+- Treat any 2xx response of the open and cancel actions as success, even with a non-JSON body.
+- Add tests for the open request shape and error handling.
+- Document an actionable-notification example and the notification tag pitfall.
+
 ## v0.2.2 — PIN Sensors
 
 - Add one-time delivery PIN sensor, optionally using PIN values returned by the existing homepage API.
