@@ -6,6 +6,8 @@
 - Treat any 2xx response of the open and cancel actions as success, even with a non-JSON body.
 - Add tests for the open request shape and error handling.
 - Document an actionable-notification example and the notification tag pitfall.
+- Document the root cause of the "compartment does not open" report and add a troubleshooting section.
+- Confirm the `delivery.delivery_pin` field against a live account.
 
 ## v0.2.2 — PIN Sensors
 
